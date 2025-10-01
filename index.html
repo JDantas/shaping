@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Painel — Triagem Gamificada (PM)</title>
+  <!-- Tailwind via CDN (Play) para protótipo estático -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Scroll suave para tabelas longas */
+    html { scroll-behavior: smooth; }
+    .th-sort { cursor:pointer; }
+    .modal-backdrop { background: rgba(0,0,0,.35); }
+  </style>
+  <!-- Chart.js para o gráfico Radar -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body class="min-h-screen bg-gray-50 text-gray-900">
+  <main class="max-w-7xl mx-auto p-6 space-y-6">
+    <header>
+      <h1 class="text-2xl font-semibold">Painel — Triagem Gamificada (Vaga: Gerente de Produto)</h1>
+      <p class="text-sm text-gray-600">30 candidatos simulados · Ordene clicando nos títulos · Clique numa linha para ver detalhes</p>
+    </header>
+
+    <!-- Filtros -->
+    <section class="bg-white border rounded-2xl shadow-sm p-4 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+      <div class="md:col-span-2">
+        <label class="text-xs uppercase text-gray-500">Busca</label>
+        <input id="q" class="mt-1 w-full border rounded-xl px-3 py-2" placeholder="Nome, email ou setor…" />
+      </div>
+      <div>
+        <label class="text-xs uppercase text-gray-500">Senioridade</label>
+        <select id="sen" class="mt-1 w-full border rounded-xl px-3 py-2">
+          <option value="Todas">Todas</option>
+          <option>Junior</option>
+          <option>Pleno</option>
+          <option>Sênior</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-xs uppercase text-gray-500">Origem</label>
+        <select id="ori" class="mt-1 w-full border rounded-xl px-3 py-2">
+          <option value="Todas">Todas</option>
+          <option>LinkedIn</option>
+          <option>Indicação</option>
+          <option>Vaga</option>
+          <option>Comunidade</option>
+          <option>Evento</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-xs uppercase text-gray-500">Faixa de Score Final</label>
+        <select id="fx" class="mt-1 w-full border rounded-xl px-3 py-2">
+          <option value="Todas">Todas</option>
+          <option value=">=90">≥ 90</option>
+          <option value="80-89">80–89</option>
+          <option value="70-79">70–79</option>
+          <option value="<70">< 70</option>
+        </select>
+      </div>
+      <div class="md:col-span-5 flex gap-2 justify-end">
+        <button id="clearBtn" class="border rounded-xl px-3 py-2">Limpar filtros</button>
+        <button id="csvBtn" class="bg-gray-900 text-white rounded-xl px-3 py-2">Exportar CSV</button>
+      </div>
+    </section>
+
+    <!-- Tabela -->
+    <section class="overflow-auto rounded-2xl border bg-white">
+      <table class="min-w-full text-sm">
+        <thead class="bg-gray-100 text-gray-700">
+          <tr>
+            <th class="px-3 py-2 w-20">ID</th>
+            <th class="px-3 py-2 th-sort" data-col="nome">Nome</th>
+            <th class="px-3 py-2 th-sort" data-col="senioridade">Senioridade</th>
+            <th class="px-3 py-2 th-sort" data-col="origem">Origem</th>
+            <th class="px-3 py-2 th-sort" data-col="experienciaSetor">Setor</th>
+            <th class="px-3 py-2 th-sort" data-col="scoreTecnico">Técnico</th>
+            <th class="px-3 py-2 th-sort" data-col="scoreComportamental">Comportamental</th>
+            <th class="px-3 py-2 th-sort" data-col="scorePM">PM</th>
+            <th class="px-3 py-2 th-sort" data-col="scoreEtica">Ética</th>
+            <th class="px-3 py-2 th-sort" data-col="scoreFinal">Final</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </section>
+
+    <section class="bg-white border rounded-2xl shadow-sm p-4 text-sm text-gray-600 flex items-center justify-between">
+      <p><strong>Observações do MVP:</strong> Pesos calibrados para PM. Próxima versão inclui jogos “Trust Trade” e “Front Fixer” no breakdown.</p>
+      <div class="flex gap-2">
+        <span class="px-2 py-1 bg-gray-100 rounded-xl">Trial</span>
+        <span class="px-2 py-1 bg-gray-100 rounded-xl">30 candidatos</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Detalhe -->
+  <div id="modal" class="fixed inset-0 hidden items-center justify-center p-4">
+    <div class="absolute inset-0 modal-backdrop"></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl max-w-xl w-full p-5">
+      <div class="flex items-start justify-between mb-3">
+        <div>
+          <div id="mNome" class="text-lg font-semibold"></div>
+          <div id="mEmail" class="text-xs text-gray-600"></div>
+          <div id="mMeta" class="text-xs mt-1"></div>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-gray-500">Score Final</div>
+          <div id="mFinal" class="text-2xl font-bold"></div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <div class="border rounded-2xl p-3"><div class="text-xs uppercase text-gray-500">Debug Rush</div><div id="mDebug" class="text-xl font-semibold"></div><div class="h-2 bg-gray-100 rounded-full mt-2 overflow-hidden"><div id="pbDebug" class="h-2 bg-gray-900" style="width:0%"></div></div></div>
+        <div class="border rounded-2xl p-3"><div class="text-xs uppercase text-gray-500">Data Sleuth</div><div id="mData" class="text-xl font-semibold"></div><div class="h-2 bg-gray-100 rounded-full mt-2 overflow-hidden"><div id="pbData" class="h-2 bg-gray-900" style="width:0%"></div></div></div>
+        <div class="border rounded-2xl p-3"><div class="text-xs uppercase text-gray-500">Empathy Switch</div><div id="mEmp" class="text-xl font-semibold"></div><div class="h-2 bg-gray-100 rounded-full mt-2 overflow-hidden"><div id="pbEmp" class="h-2 bg-gray-900" style="width:0%"></div></div></div>
+        <div class="border rounded-2xl p-3"><div class="text-xs uppercase text-gray-500">Cognitive Jam</div><div id="mCog" class="text-xl font-semibold"></div><div class="h-2 bg-gray-100 rounded-full mt-2 overflow-hidden"><div id="pbCog" class="h-2 bg-gray-900" style="width:0%"></div></div></div>
+        <div class="border rounded-2xl p-3"><div class="text-xs uppercase text-gray-500">Growth Lab</div><div id="mGrow" class="text-xl font-semibold"></div><div class="h-2 bg-gray-100 rounded-full mt-2 overflow-hidden"><div id="pbGrow" class="h-2 bg-gray-900" style="width:0%"></div></div></div>
+      </div>
+      <!-- Radar Chart -->
+      <div class="mt-2">
+        <div class="text-xs uppercase text-gray-500 mb-1">Comparativo em Radar</div>
+        <canvas id="radarChart" height="260"></canvas>
+      </div>
+      <div>
+        <div class="text-xs uppercase text-gray-500 mb-1">Destaques</div>
+        <div id="mTags" class="flex flex-wrap gap-1"></div>
+      </div>
+      <div class="mt-3">
+        <div class="text-xs uppercase text-gray-500 mb-1">Notas</div>
+        <ul id="mNotas" class="list-disc pl-5 text-sm"></ul>
+      </div>
+      <div class="mt-4 text-right">
+        <button id="closeModal" class="px-3 py-2 border rounded-xl">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Dados e utilitários ----------
+    const SENIORIDADES = ["Junior", "Pleno", "Sênior"];
+    const ORIGENS = ["LinkedIn", "Indicação", "Vaga", "Comunidade", "Evento"];
+    const SETORES = ["Fintech", "SaaS", "Varejo", "Energia", "EduTech", "Logística", "Saúde"];
+
+    function mulberry32(a){return function(){let t=a+=0x6d2b79f5;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;}}
+    function rrange(rng, min=0, max=100){return Math.round(min+(max-min)*rng());}
+    function pick(rng, arr){return arr[Math.floor(rng()*arr.length)];}
+
+    function gerarCandidatos(){
+      const rng = mulberry32(20251001);
+      const nomes = ["Ana Silva","Bruno Costa","Carla Nunes","Diego Martins","Eduarda Souza","Felipe Farias","Gabriela Rocha","Hugo Alves","Isabela Teles","João Prado","Karina Melo","Lucas Andrade","Mariana Braga","Nicolas Pires","Olívia Ramos","Paulo Moreira","Quezia Lopes","Rafael Azevedo","Sabrina Freitas","Tiago Compagnoni","Ursula Lima","Valter Nogueira","Wesley Prado","Xênia Duarte","Yasmin Sato","Zeca Moraes","Beatriz Cunha","Caio Ribeiro","Daniel Orlean","José Dantas"];      
+      const list=[];
+      for(let i=0;i<30;i++){
+        const nome = nomes[i%nomes.length];
+        const senioridade = pick(mulberry32(1000+i), SENIORIDADES);
+        const origem = pick(mulberry32(2000+i), ORIGENS);
+        const exp = pick(mulberry32(3000+i), SETORES);
+        const base = 50 + (senioridade==="Junior"?-8: senioridade==="Pleno"?0:10);
+        const jogos = {
+          debugRush: Math.min(100, Math.max(20, base + rrange(mulberry32(4000+i), -20, 25))),
+          dataSleuth: Math.min(100, Math.max(20, base + rrange(mulberry32(5000+i), -15, 30))),
+          empathySwitch: Math.min(100, Math.max(20, base + rrange(mulberry32(6000+i), -25, 20))),
+          cognitiveJam: Math.min(100, Math.max(20, base + rrange(mulberry32(7000+i), -20, 25))),
+          growthLab: Math.min(100, Math.max(20, base + rrange(mulberry32(8000+i), -18, 22))),
+        };
+        const notas=[];
+        if (jogos.empathySwitch>=70) notas.push("Comunicação clara e empática (clientes/partes interessadas)");
+        if (jogos.dataSleuth>=75) notas.push("Forte em análise de dados e SQL (decisões por evidências)");
+        if (jogos.cognitiveJam>=72) notas.push("Boa priorização sob ambiguidade");
+        if (jogos.growthLab>=72) notas.push("Aprende rápido após mudanças de contexto");
+        if (jogos.debugRush>=72) notas.push("Leitura de requisitos e lógica consistente");
+        if (notas.length===0) notas.push("Potencial em desenvolvimento — coaching recomendado em priorização/clareza");
+
+        const c={
+          id:`C${i+1}`,
+          nome,
+          email:`${nome.toLowerCase().replace(/\s/g,'.')}${i+1}@mail.com`,
+          senioridade,
+          origem,
+          experienciaSetor:exp,
+          jogos,
+        };
+        c.scoreTecnico = Math.round(c.jogos.debugRush*0.4 + c.jogos.dataSleuth*0.6);
+        c.scoreComportamental = Math.round(c.jogos.empathySwitch*0.4 + c.jogos.cognitiveJam*0.35 + c.jogos.growthLab*0.25);
+        c.scorePM = Math.round(c.jogos.dataSleuth*0.4 + c.jogos.empathySwitch*0.3 + c.jogos.cognitiveJam*0.2 + c.jogos.debugRush*0.1);
+        c.scoreEtica = Math.round((c.jogos.empathySwitch*0.5 + c.jogos.growthLab*0.5));
+        c.scoreFinal = Math.round(c.scoreTecnico*0.25 + c.scoreComportamental*0.35 + c.scorePM*0.30 + c.scoreEtica*0.10);
+        c.notas = notas;
+        list.push(c);
+      }
+      return list;
+    }
+
+    const state = {
+      data: gerarCandidatos(),
+      sortCol: 'scoreFinal',
+      sortAsc: false,
+      filters: { q:'', sen:'Todas', ori:'Todas', fx:'Todas' }
+    };
+    // Baseline desejado pelo recrutador (pode ajustar estes valores)
+    const BASELINE = {
+      debugRush: 75,
+      dataSleuth: 80,
+      empathySwitch: 78,
+      cognitiveJam: 76,
+      growthLab: 78,
+    };
+    // Cálculo de médias gerais
+    function mediasGerais(){
+      const m = {debugRush:0,dataSleuth:0,empathySwitch:0,cognitiveJam:0,growthLab:0};
+      state.data.forEach(c=>{ m.debugRush+=c.jogos.debugRush; m.dataSleuth+=c.jogos.dataSleuth; m.empathySwitch+=c.jogos.empathySwitch; m.cognitiveJam+=c.jogos.cognitiveJam; m.growthLab+=c.jogos.growthLab; });
+      const n = state.data.length || 1; Object.keys(m).forEach(k=> m[k] = Math.round(m[k]/n));
+      return m;
+    }
+    let radarInst = null;
+
+    // ---------- Renderização ----------
+    function render(){
+      let rows = state.data.slice();
+      // Busca
+      const q = state.filters.q.toLowerCase();
+      if (q){
+        rows = rows.filter(c => c.nome.toLowerCase().includes(q) || c.email.toLowerCase().includes(q) || c.experienciaSetor.toLowerCase().includes(q));
+      }
+      // Filtros
+      if (state.filters.sen !== 'Todas') rows = rows.filter(c=>c.senioridade===state.filters.sen);
+      if (state.filters.ori !== 'Todas') rows = rows.filter(c=>c.origem===state.filters.ori);
+      if (state.filters.fx !== 'Todas'){
+        rows = rows.filter(c=>{
+          const v=c.scoreFinal; const f=state.filters.fx;
+          if (f === '>=90') return v>=90;
+          if (f === '80-89') return v>=80 && v<=89;
+          if (f === '70-79') return v>=70 && v<=79;
+          if (f === '<70') return v<70;
+          return true;
+        });
+      }
+      // Ordenação
+      rows.sort((a,b)=>{
+        const va=a[state.sortCol], vb=b[state.sortCol];
+        if (va===vb) return 0; return (va<vb?-1:1) * (state.sortAsc?1:-1);
+      });
+
+      const tbody = document.getElementById('tbody');
+      tbody.innerHTML = rows.map(r=>`
+        <tr class="border-t hover:bg-gray-50 cursor-pointer" data-id="${r.id}">
+          <td class="px-3 py-2 font-mono text-xs">${r.id}</td>
+          <td class="px-3 py-2">
+            <div class="font-medium">${r.nome}</div>
+            <div class="text-xs text-gray-600">${r.email}</div>
+          </td>
+          <td class="px-3 py-2">${r.senioridade}</td>
+          <td class="px-3 py-2">${r.origem}</td>
+          <td class="px-3 py-2">${r.experienciaSetor}</td>
+          <td class="px-3 py-2 font-semibold">${r.scoreTecnico}</td>
+          <td class="px-3 py-2 font-semibold">${r.scoreComportamental}</td>
+          <td class="px-3 py-2 font-semibold">${r.scorePM}</td>
+          <td class="px-3 py-2 font-semibold">${r.scoreEtica}</td>
+          <td class="px-3 py-2 font-bold">${r.scoreFinal}</td>
+        </tr>
+      `).join('');
+
+      // bind linha -> modal
+      tbody.querySelectorAll('tr').forEach(tr=>{
+        tr.addEventListener('click', ()=>{
+          const id = tr.getAttribute('data-id');
+          const c = rows.find(x=>x.id===id);
+          if (!c) return;
+          openModal(c);
+        });
+      });
+    }
+
+    function openModal(c){
+      document.getElementById('mNome').textContent = c.nome;
+      document.getElementById('mEmail').textContent = c.email;
+      document.getElementById('mMeta').textContent = `${c.senioridade} • ${c.origem} • ${c.experienciaSetor}`;
+      document.getElementById('mFinal').textContent = c.scoreFinal;
+      document.getElementById('mDebug').textContent = c.jogos.debugRush; document.getElementById('pbDebug').style.width = c.jogos.debugRush+'%';
+      document.getElementById('mData').textContent = c.jogos.dataSleuth; document.getElementById('pbData').style.width = c.jogos.dataSleuth+'%';
+      document.getElementById('mEmp').textContent = c.jogos.empathySwitch; document.getElementById('pbEmp').style.width = c.jogos.empathySwitch+'%';
+      document.getElementById('mCog').textContent = c.jogos.cognitiveJam; document.getElementById('pbCog').style.width = c.jogos.cognitiveJam+'%';
+      document.getElementById('mGrow').textContent = c.jogos.growthLab; document.getElementById('pbGrow').style.width = c.jogos.growthLab+'%';
+
+      const tags=[]; if(c.jogos.dataSleuth>=80) tags.push('Analytical+'); if(c.jogos.empathySwitch>=80) tags.push('Comms+'); if(c.jogos.cognitiveJam>=80) tags.push('Prioritization+'); if(c.jogos.growthLab>=80) tags.push('Adaptive+'); if(c.jogos.debugRush>=80) tags.push('Execution+');
+      const mTags = document.getElementById('mTags');
+      mTags.innerHTML = tags.map(t=>`<span class="px-2 py-1 bg-gray-100 rounded-xl text-xs">${t}</span>`).join('') || '<span class="text-xs text-gray-500">—</span>';
+
+      const mNotas = document.getElementById('mNotas');
+      mNotas.innerHTML = c.notas.map(n=>`<li>${n}</li>`).join('');
+
+      // ----- Radar Chart -----
+      const ctx = document.getElementById('radarChart');
+      const medias = mediasGerais();
+      const labels = ['Debug Rush','Data Sleuth','Empathy Switch','Cognitive Jam','Growth Lab'];
+      const cand = [c.jogos.debugRush, c.jogos.dataSleuth, c.jogos.empathySwitch, c.jogos.cognitiveJam, c.jogos.growthLab];
+      const avg = [medias.debugRush, medias.dataSleuth, medias.empathySwitch, medias.cognitiveJam, medias.growthLab];
+      const base = [BASELINE.debugRush, BASELINE.dataSleuth, BASELINE.empathySwitch, BASELINE.cognitiveJam, BASELINE.growthLab];
+      if (radarInst){ radarInst.destroy(); }
+      radarInst = new Chart(ctx, {
+        type: 'radar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Candidato', data: cand, fill: true },
+            { label: 'Média dos candidatos', data: avg, fill: true },
+            { label: 'Baseline desejado', data: base, fill: true },
+          ]
+        },
+        options: {
+          plugins: { legend: { position: 'top' }, tooltip: { callbacks: { label: (ctx)=> `${ctx.dataset.label}: ${ctx.formattedValue}` } } },
+          scales: { r: { beginAtZero: true, min: 0, max: 100, ticks: { stepSize: 20 } } }
+        }
+      });
+
+      const modal = document.getElementById('modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal(){
+      const modal = document.getElementById('modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // ---------- Interações ----------
+    document.getElementById('q').addEventListener('input', (e)=>{ state.filters.q = e.target.value; render(); });
+    document.getElementById('sen').addEventListener('change', (e)=>{ state.filters.sen = e.target.value; render(); });
+    document.getElementById('ori').addEventListener('change', (e)=>{ state.filters.ori = e.target.value; render(); });
+    document.getElementById('fx').addEventListener('change', (e)=>{ state.filters.fx = e.target.value; render(); });
+    document.getElementById('clearBtn').addEventListener('click', ()=>{
+      state.filters = { q:'', sen:'Todas', ori:'Todas', fx:'Todas' };
+      document.getElementById('q').value='';
+      document.getElementById('sen').value='Todas';
+      document.getElementById('ori').value='Todas';
+      document.getElementById('fx').value='Todas';
+      render();
+    });
+
+    // Ordenação por cabeçalho
+    document.querySelectorAll('.th-sort').forEach(th=>{
+      th.addEventListener('click', ()=>{
+        const col = th.getAttribute('data-col');
+        if (state.sortCol === col) { state.sortAsc = !state.sortAsc; }
+        else { state.sortCol = col; state.sortAsc = false; }
+        render();
+      });
+    });
+
+    // CSV export
+    document.getElementById('csvBtn').addEventListener('click', ()=>{
+      const rows = Array.from(document.querySelectorAll('#tbody tr')).map(tr=>{
+        const id = tr.getAttribute('data-id');
+        return state.data.find(c=>c.id===id);
+      }).filter(Boolean);
+      if (!rows.length){ alert('Nada para exportar (ajuste os filtros).'); return; }
+      const cols = ['id','nome','email','senioridade','origem','experienciaSetor','scoreTecnico','scoreComportamental','scorePM','scoreEtica','scoreFinal','debugRush','dataSleuth','empathySwitch','cognitiveJam','growthLab'];
+      const header = cols.join(',');
+      const esc = v=>{ if(v==null) return ''; const s=String(v).replace(/"/g,'""'); return /[",\n]/.test(s)?`"${s}"`:s; };
+      const body = rows.map(r=> cols.map(c=> esc(r[c] ?? r.jogos?.[c] ?? '')).join(',')).join('\n');
+      const csv = header+'\n'+body;
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'candidatos_pm.csv'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    // Modal close
+    document.getElementById('closeModal').addEventListener('click', closeModal);
+    document.getElementById('modal').addEventListener('click', (e)=>{ if(e.target.id==='modal') closeModal(); });
+
+    // Primeiro render
+    render();
+  </script>
+</body>
+</html>
