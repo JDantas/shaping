@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Missão Responde Rápido — Game CS</title>
+<style>
+  :root{
+    --bg:#0f1220; --panel:#171a2b; --muted:#8a90a6; --text:#e8ecff; --accent:#7c4dff; --accent2:#20c997; --danger:#ff5d73; --warn:#ffb020; --ok:#47d16f;
+  }
+  *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial}
+  body{margin:0;background:radial-gradient(80% 120% at 50% -10%, #1a1e35 0%, #0f1220 60%);}
+  header{display:flex;align-items:center;gap:.8rem;padding:16px 20px;border-bottom:1px solid #242844;color:var(--text)}
+  header h1{font-size:1.1rem;margin:0}
+  header .badges{margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap}
+  .badge{background:#232748;color:#cfd5ff;border:1px solid #2d3356;padding:4px 8px;border-radius:999px;font-size:.75rem}
+  main{display:grid;grid-template-columns:320px 1fr 320px;gap:14px;padding:14px}
+  .col{background:linear-gradient(180deg,#15182a,#101324);border:1px solid #242844;border-radius:12px;overflow:hidden}
+  .col h2{margin:0;padding:12px 14px;border-bottom:1px solid #242844;color:#dbe0ff;font-size:.95rem;display:flex;align-items:center;justify-content:space-between}
+  .tickets{max-height:70vh;overflow:auto;padding:10px;display:grid;gap:10px}
+  .ticket{background:#121528;border:1px solid #242844;border-radius:10px;padding:10px;color:#dae0ff;cursor:pointer;transition:transform .08s ease, border .1s}
+  .ticket:hover{transform:translateY(-2px);border-color:#364080}
+  .ticket.active{border-color:var(--accent)}
+  .ticket .top{display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:6px}
+  .pill{padding:2px 8px;border-radius:999px;font-size:.7rem;border:1px solid #2a2f52;background:#1a1e35;color:#cbd2ff}
+  .pill.crit{border-color:#522a37;background:#2c1720;color:#ffb3bf}
+  .pill.high{border-color:#53402a;background:#2b2117;color:#ffd79c}
+  .pill.med{border-color:#2a5236;background:#172b1f;color:#b6ffd0}
+  .pill.low{border-color:#2a4f52;background:#17292b;color:#b6f9ff}
+  .pill.neg{background:#2c1720;color:#ffb3bf;border-color:#5c2d3a}
+  .pill.neu{background:#1a1e35}
+  .pill.pos{background:#14251b;color:#b6ffd0;border-color:#2b5a39}
+  .board{display:flex;flex-direction:column;height:calc(70vh + 24px)}
+  .thread{flex:1;overflow:auto;padding:14px;display:grid;gap:10px}
+  .msg{max-width:72%;padding:10px 12px;border:1px solid #2a3054;border-radius:12px;color:#e9edff;background:#151a33}
+  .msg.client{justify-self:start;border-color:#3a2a3a;background:#1b1220}
+  .msg.agent{justify-self:end;border-color:#2b3a2a;background:#111c15}
+  .composer{border-top:1px solid #242844;padding:10px;display:grid;gap:8px}
+  textarea{width:100%;min-height:80px;background:#0e1120;color:#e9edff;border:1px solid #2a2f52;border-radius:10px;padding:10px;resize:vertical}
+  .actions{display:flex;gap:8px}
+  button{background:#1e2340;border:1px solid #2e3561;color:#e9edff;padding:10px 12px;border-radius:10px;cursor:pointer}
+  button.primary{background:linear-gradient(180deg,#6f48ff,#5b3ae6);border-color:#6f48ff}
+  button.ghost{background:#111426}
+  .right{padding:0}
+  .stats{padding:10px;display:grid;gap:8px}
+  .stat{display:flex;justify-content:space-between;color:#cbd2ff;font-size:.9rem;background:#111426;border:1px solid #242844;padding:8px 10px;border-radius:10px}
+  .levelbar{height:10px;background:#111426;border-top:1px solid #242844}
+  .levelbar div{height:10px;background:linear-gradient(90deg, var(--accent), var(--accent2));width:0%}
+  .toast{position:fixed;right:16px;bottom:16px;background:#151a33;border:1px solid #2a3054;color:#e9edff;padding:10px 12px;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.35);opacity:0;transform:translateY(10px);transition:all .2s}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .footer{padding:8px 14px;color:#8a90a6;border-top:1px solid #242844;font-size:.8rem}
+  .hint{font-size:.78rem;color:#8a90a6}
+  .ribbon{position:absolute;inset:auto 0 0 0;padding:8px 12px;border-top:1px dashed #2a2f52;color:#9aa2c9;background:linear-gradient(180deg,#10132400,#0b0e1d 40%)}
+  .kp{display:inline-block;padding:2px 6px;border:1px dashed #3a3f66;border-radius:6px;margin-left:6px;color:#aab1d9;font-size:.75rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎮 Missão Responde Rápido <span class="kp">1–5 seleciona ticket • Ctrl+Enter envia</span></h1>
+  <div class="badges" id="badges"></div>
+</header>
+
+<main>
+  <!-- LEFT: Queue -->
+  <section class="col">
+    <h2>Fila de Tickets <span id="slaTicker" class="hint">SLA vivo</span></h2>
+    <div class="tickets" id="queue"></div>
+    <div class="footer">Dica: priorize por <strong>urgência + tempo de SLA</strong> e não ignore sentimento negativo.</div>
+  </section>
+
+  <!-- CENTER: Workbench -->
+  <section class="col">
+    <div class="board">
+      <h2>
+        Painel de Atendimento
+        <span id="currentTicketInfo" class="hint">Selecione um ticket à esquerda</span>
+      </h2>
+      <div class="thread" id="thread"></div>
+      <div class="composer">
+        <textarea id="reply" placeholder="Escreva sua resposta com empatia, clareza e orientação prática..."></textarea>
+        <div class="actions">
+          <button class="ghost" id="hintBtn">💡 Sugestões</button>
+          <button class="primary" id="sendBtn">Enviar (Ctrl+Enter)</button>
+        </div>
+        <div class="hint">Use frases empáticas (ex.: “Entendo como isso é chato, vamos resolver juntos.”) e dê um próximo passo claro.</div>
+      </div>
+      <div class="ribbon" id="ribbon">Missão 1/3 • Ganhe <b>Combo de Agilidade</b> respondendo 3 tickets em &lt; 90s</div>
+    </div>
+  </section>
+
+  <!-- RIGHT: HUD -->
+  <section class="col right">
+    <h2>Seu Progresso <span id="levelTag" class="pill">Nv. 1</span></h2>
+    <div class="stats" id="stats">
+      <!-- dynamic -->
+    </div>
+    <div class="levelbar"><div id="xpBar"></div></div>
+    <div class="stats">
+      <button id="finishBtn" class="primary">Finalizar Partida & Ver Métricas</button>
+      <button id="exportBtn">Exportar Resultados (.json)</button>
+      <button id="resetBtn" class="ghost">Reiniciar</button>
+    </div>
+    <div class="footer">Badges possíveis: <em>Prioridade Ninja</em>, <em>Empatia Ouro</em>, <em>Zero SLA Estourado</em>, <em>Combo Agilidade</em>.</div>
+  </section>
+</main>
+
+<div class="toast" id="toast">+50 XP • Empatia reconhecida</div>
+
+<script>
+/** ------------------------------
+ *  Game Data (mock) & Keyword Scoring
+ *  ------------------------------ */
+const ticketsSeed = [
+  {
+    id:"T-101", severity:"CRITICAL", sentiment:"negative", topic:"Cobrança duplicada",
+    slaSec: 240, // tempo até estourar
+    customer:"Ana (Plano Pro)",
+    history:[
+      {from:"client", text:"Fui cobrada duas vezes este mês. Preciso de estorno urgente.", t:0},
+    ],
+    mustHave:["estorno","desculpa","prazo","protocolo","acompanhando","resolver"],
+    niceToHave:["entendo","sinto muito","lamento","imediatamente","prioridade"]
+  },
+  {
+    id:"T-102", severity:"HIGH", sentiment:"negative", topic:"Falha de login",
+    slaSec: 360, customer:"Bruno (Trial)",
+    history:[
+      {from:"client", text:"Não consigo acessar. Diz senha inválida, mas tenho certeza que está correta.", t:0},
+    ],
+    mustHave:["reset","passo a passo","link","suporte","segurança","verificação"],
+    niceToHave:["entendo","ajudar","vamos juntos","posso orientar"]
+  },
+  {
+    id:"T-103", severity:"MEDIUM", sentiment:"neutral", topic:"Dúvida de plano",
+    slaSec: 600, customer:"Carla (Free)",
+    history:[
+      {from:"client", text:"Qual a diferença entre o Plano Pro e o Business?", t:0},
+    ],
+    mustHave:["comparativo","benefícios","preço","link","indicar","recomendação"],
+    niceToHave:["posso te ajudar","ficou claro","qual seu uso"]
+  },
+  {
+    id:"T-104", severity:"HIGH", sentiment:"negative", topic:"Integração API 500",
+    slaSec: 420, customer:"Diego (Business)",
+    history:[
+      {from:"client", text:"A API retorna 500 em /invoices. Isso está quebrando meu fluxo.", t:0},
+    ],
+    mustHave:["investigando","status","workaround","logs","time técnico","prazo"],
+    niceToHave:["sinto muito","prioridade","monitorando","protocolo"]
+  },
+  {
+    id:"T-105", severity:"LOW", sentiment:"positive", topic:"Parabéns / indicação",
+    slaSec: 900, customer:"Eva (Pro)",
+    history:[
+      {from:"client", text:"Adorei o produto! Alguma indicação de material avançado?", t:0},
+    ],
+    mustHave:["material","link","guia","próximo passo","recurso avançado"],
+    niceToHave:["obrigado","feliz","conte comigo"]
+  }
+];
+
+const severityWeight = {CRITICAL:4, HIGH:3, MEDIUM:2, LOW:1};
+const sentimentWeight = {negative:2, neutral:1, positive:0.5};
+
+/** ------------------------------
+ *  State
+ *  ------------------------------ */
+let state = {
+  runId: "RUN-"+Math.random().toString(36).slice(2),
+  startedAt: Date.now(),
+  firstActionAt: null,
+  xp: 0, level: 1, badges: [],
+  queue: [],
+  activeId: null,
+  // metrics
+  actions: [], // {type, ticketId, ts, extra}
+  perTicket: {}, // ticketId -> {openedAt, firstReplyAt, replies:[], resolved:boolean, quality:{}, priorityScore:number}
+  combos: {agility:0},
+  streaks: {empathy:0},
+  completed:false
+};
+
+/** ------------------------------
+ *  Helpers
+ *  ------------------------------ */
+const $ = sel => document.querySelector(sel);
+function toast(msg){const el=$("#toast"); el.textContent=msg; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),1400);}
+function gainXP(n){state.xp+=n; const need = state.level*200; if(state.xp>=need){state.level++; toast(`↑ Nível ${state.level}!`); $("#levelTag").textContent=`Nv. ${state.level}`;}
+  $("#xpBar").style.width = `${Math.min(100, (state.xp/(state.level*200))*100)}%`;
+}
+function award(badge){
+  if(!state.badges.includes(badge)){state.badges.push(badge); renderBadges(); toast(`🏅 Badge conquistado: ${badge}`); gainXP(80);}
+}
+function ms(){return Date.now();}
+function fmtSec(s){return `${Math.max(0,Math.ceil(s))}s`;}
+
+/** ------------------------------
+ *  Game Init & SLA timer
+ *  ------------------------------ */
+function init(){
+  state.queue = ticketsSeed.map(t => ({...t, slaStart: ms()}));
+  renderQueue();
+  renderStats();
+  renderBadges();
+  slaLoop();
+  ribbonUpdate();
+}
+function slaLoop(){
+  setInterval(()=>{
+    // penaliza tickets que estourarem
+    let any = false;
+    state.queue.forEach(t=>{
+      const elapsed = (ms()-t.slaStart)/1000;
+      if(!state.perTicket[t.id]) state.perTicket[t.id]={openedAt:null, firstReplyAt:null, replies:[], resolved:false, quality:{}, priorityScore:0};
+      if(elapsed>t.slaSec && !state.perTicket[t.id].slaBreach){
+        state.perTicket[t.id].slaBreach = true;
+        toast(`⚠️ SLA estourado em ${t.id}`);
+        gainXP(-30);
+        any = true;
+      }
+    });
+    if(any) renderStats();
+    $("#slaTicker").textContent = "SLA vivo • " + new Date().toLocaleTimeString();
+    // victory condition: all resolved or 10 minutes
+    const allDone = state.queue.every(t => state.perTicket[t.id]?.resolved);
+    if(allDone && !state.completed){
+      finish();
+    }
+  }, 1000);
+}
+
+/** ------------------------------
+ *  Rendering
+ *  ------------------------------ */
+function renderBadges(){
+  $("#badges").innerHTML = state.badges.map(b=>`<span class="badge">${b}</span>`).join("");
+}
+function renderQueue(){
+  const container = $("#queue");
+  container.innerHTML = "";
+  state.queue.forEach((t, idx)=>{
+    const elapsed = Math.floor((ms()-t.slaStart)/1000);
+    const remain = Math.max(0, t.slaSec - elapsed);
+    const sevClass = t.severity==="CRITICAL"?"crit":t.severity==="HIGH"?"high":t.severity==="MEDIUM"?"med":"low";
+    const sentClass = t.sentiment==="negative"?"neg":t.sentiment==="neutral"?"neu":"pos";
+    const active = state.activeId===t.id ? "active":"";
+    const html = `
+      <div class="ticket ${active}" data-id="${t.id}">
+        <div class="top">
+          <strong>#${t.id}</strong>
+          <span class="pill ${sevClass}">${t.severity}</span>
+        </div>
+        <div class="top">
+          <span>${t.topic}</span>
+          <span class="pill ${sentClass}">${t.sentiment}</span>
+        </div>
+        <div class="hint">Cliente: ${t.customer}</div>
+        <div class="hint">SLA: <b>${fmtSec(remain)}</b></div>
+      </div>`;
+    container.insertAdjacentHTML("beforeend", html);
+  });
+  // click handlers
+  container.querySelectorAll(".ticket").forEach((el, i)=>{
+    el.onclick = ()=>selectTicket(el.dataset.id, i);
+  });
+}
+function renderThread(){
+  const t = currentTicket(); const thr = $("#thread");
+  thr.innerHTML = "";
+  if(!t){ thr.innerHTML = `<div class="hint">Selecione um ticket para começar.</div>`; return;}
+  t.history.forEach(m=>{
+    thr.insertAdjacentHTML("beforeend", `<div class="msg ${m.from==='client'?'client':'agent'}">${m.text}</div>`);
+  });
+  thr.scrollTop = thr.scrollHeight;
+  $("#currentTicketInfo").innerHTML = `<span class="pill">${t.customer}</span> <span class="pill">${t.topic}</span>`;
+}
+function renderStats(){
+  const elapsed = Math.floor((ms()-state.startedAt)/1000);
+  const totalReplies = state.actions.filter(a=>a.type==="reply").length;
+  const firstRespTimes = Object.values(state.perTicket).map(pt => pt.firstReplyAt && pt.openedAt ? (pt.firstReplyAt-pt.openedAt)/1000 : null).filter(Boolean);
+  const avgFRT = firstRespTimes.length ? Math.round(firstRespTimes.reduce((a,b)=>a+b,0)/firstRespTimes.length) : 0;
+  const resolved = Object.values(state.perTicket).filter(pt=>pt.resolved).length;
+
+  const empathyHits = state.actions.filter(a=>a.type==="reply" && a.extra?.empathyScore>0).length;
+  const prioritization = prioritizationScore();
+
+  $("#stats").innerHTML = `
+    <div class="stat"><span>Tempo de jogo</span><b>${fmtSec(elapsed)}</b></div>
+    <div class="stat"><span>Tickets resolvidos</span><b>${resolved}/${state.queue.length}</b></div>
+    <div class="stat"><span>Média 1º resposta</span><b>${avgFRT ? avgFRT+'s' : '-'}</b></div>
+    <div class="stat"><span>Empatia (hits)</span><b>${empathyHits}</b></div>
+    <div class="stat"><span>Prioridade (score)</span><b>${prioritization}</b></div>
+    <div class="stat"><span>XP</span><b>${state.xp}</b></div>
+  `;
+}
+
+/** ------------------------------
+ *  Mechanics
+ *  ------------------------------ */
+function currentTicket(){ return state.queue.find(t=>t.id===state.activeId); }
+
+function selectTicket(id, indexInList){
+  const t = state.queue.find(x=>x.id===id);
+  state.activeId = id;
+  renderQueue();
+  renderThread();
+  if(!state.firstActionAt) state.firstActionAt = ms();
+
+  // priority metric: se selecionou um ticket com maior (sev*sent) na fila?
+  const chosenScore = severityWeight[t.severity]*sentimentWeight[t.sentiment] + remainingPressure(t);
+  const best = bestPriorityTicket();
+  const correctPick = best.id===t.id;
+  const delta = correctPick ? 5 : -2;
+  addAction("select", id, {chosenScore, correctPick, indexInList});
+  addPriorityScore(id, delta);
+  if(correctPick){ gainXP(15); maybeBadgePriority(); }
+  renderStats();
+}
+function addPriorityScore(id, delta){
+  if(!state.perTicket[id]) state.perTicket[id]={openedAt:null, firstReplyAt:null, replies:[], resolved:false, quality:{}, priorityScore:0};
+  state.perTicket[id].priorityScore += delta;
+}
+function remainingPressure(t){
+  const elapsed = (ms()-t.slaStart)/1000;
+  const left = Math.max(0, t.slaSec - elapsed);
+  // Quanto menor o tempo restante, maior a pressão
+  return (t.slaSec ? (1 - left/t.slaSec) : 0) * 3;
+}
+function bestPriorityTicket(){
+  let best = null, bestScore = -Infinity;
+  state.queue.forEach(t=>{
+    const score = severityWeight[t.severity]*sentimentWeight[t.sentiment] + remainingPressure(t);
+    if(score>bestScore){bestScore=score; best=t;}
+  });
+  return best;
+}
+
+function addAction(type, ticketId, extra={}){
+  state.actions.push({type, ticketId, ts:ms(), extra});
+}
+
+function analyzeQuality(text, t){
+  const norm = (s)=>s.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
+  const N = norm(text);
+  const must = t.mustHave || [];
+  const nice = t.niceToHave || [];
+
+  const empathyLex = ["entendo","sinto muito","lamento","peço desculpa","peço desculpas","compreendo","imagino como","vamos resolver","estou aqui para ajudar"];
+  const clarityLex = ["passo a passo","segue","1.","2.","link","clique","acesse","prazo","em até","hoje"];
+  const actionLex = ["vou abrir","registrei o protocolo","ticket","acompanhamento","prioridade","workaround","estorno","reset","comparativo","investigando"];
+
+  const countHits=(lex)=>lex.reduce((c,kw)=> c + (N.includes(kw)?1:0), 0);
+
+  const mustHits = must.filter(kw=>N.includes(kw)).length;
+  const niceHits = nice.filter(kw=>N.includes(kw)).length;
+  const empathyScore = countHits(empathyLex);
+  const clarityScore = countHits(clarityLex);
+  const actionScore = countHits(actionLex);
+
+  // score simples de 0–100
+  const quality = Math.min(100,
+      mustHits*18 + niceHits*6 + empathyScore*10 + clarityScore*8 + actionScore*6
+  );
+
+  return {mustHits, niceHits, empathyScore, clarityScore, actionScore, quality};
+}
+
+function sendReply(){
+  const t = currentTicket();
+  if(!t) return;
+  const val = $("#reply").value.trim();
+  if(!val) return;
+
+  // registrar abertura (se primeira vez)
+  const p = (state.perTicket[t.id] ||= {openedAt: null, firstReplyAt:null, replies:[], resolved:false, quality:{}, priorityScore:0});
+  if(!p.openedAt) p.openedAt = ms();
+
+  // medir qualidade
+  const q = analyzeQuality(val, t);
+  const now = ms();
+
+  // primeira resposta
+  if(!p.firstReplyAt){ p.firstReplyAt = now; gainXP(25); if(q.empathyScore>0) gainXP(10); }
+
+  // adicionar na thread
+  t.history.push({from:"agent", text:val, t: now});
+  $("#reply").value = "";
+  renderThread();
+
+  // marcar reply
+  p.replies.push({text:val, ts:now, q});
+  p.quality = q;
+  addAction("reply", t.id, q);
+
+  // resolução: se bateu mustHave suficiente
+  const enough = q.mustHits >= Math.max(2, Math.ceil((t.mustHave?.length||3)/2));
+  if(enough){
+    t.history.push({from:"client", text:"Obrigado! Isso resolve meu problema. 😊", t: now+500});
+    p.resolved = true;
+    gainXP(40 + Math.round(q.quality/5));
+    maybeBadgesQuality(q, t);
+    // combo de agilidade: 3 tickets resolvidos em < 90s desde o primeiro reply do primeiro resolvido
+    trackAgilityCombo();
+  } else {
+    // feedback do cliente se ainda faltou algo
+    t.history.push({from:"client", text:"Pode me orientar com mais detalhes/prazo/protocolo?", t: now+500});
+    gainXP(Math.max(0, Math.round(q.quality/10)));
+  }
+  renderThread();
+  renderStats();
+}
+
+function trackAgilityCombo(){
+  const solved = state.actions.filter(a=>a.type==="reply" && state.perTicket[a.ticketId]?.resolved)
+                  .map(a=>({id:a.ticketId, ts:a.ts}));
+  const unique = [...new Map(solved.map(x=>[x.id,x])).values()].sort((a,b)=>a.ts-b.ts);
+  if(unique.length>=3){
+    const span = (unique[2].ts - unique[0].ts)/1000;
+    if(span<=90){ award("Combo Agilidade"); state.combos.agility=1; ribbonUpdate(); }
+  }
+}
+function maybeBadgePriority(){
+  // se as 3 primeiras seleções forem o ticket com melhor prioridade
+  const picks = state.actions.filter(a=>a.type==="select").slice(0,3);
+  if(picks.length===3 && picks.every(p=>p.extra?.correctPick)) award("Prioridade Ninja");
+}
+function maybeBadgesQuality(q, t){
+  if(q.empathyScore>=2) award("Empatia Ouro");
+  const breaches = Object.values(state.perTicket).filter(pt=>pt.slaBreach).length;
+  if(breaches===0){
+    const allResolved = state.queue.every(x=>state.perTicket[x.id]?.resolved);
+    if(allResolved) award("Zero SLA Estourado");
+  }
+}
+
+function ribbonUpdate(){
+  const goals = [
+    "Missão 1/3 • Ganhe Combo de Agilidade respondendo 3 tickets em < 90s",
+    "Missão 2/3 • Evite estourar SLA nos CRITICAL",
+    "Missão 3/3 • Conquiste Empatia Ouro (2+ frases empáticas numa resposta)"
+  ];
+  let idx = 0;
+  if(state.combos.agility) idx=1;
+  if(state.badges.includes("Empatia Ouro")) idx=2;
+  $("#ribbon").textContent = goals[idx];
+}
+
+/** ------------------------------
+ *  Finish & Export
+ *  ------------------------------ */
+function finish(){
+  state.completed=true;
+  // consolidar métricas
+  const result = buildResults();
+  const msg = `✅ Partida encerrada!
+Tickets resolvidos: ${result.summary.resolved}/${result.summary.total}
+Média 1º resposta: ${result.summary.avgFirstResponse}s
+SLA estourados: ${result.summary.slaBreaches}
+Score de Prioridade: ${result.summary.priorityScore}
+Qualidade média: ${result.summary.avgQuality}`;
+  alert(msg);
+}
+function buildResults(){
+  const per = state.perTicket;
+  const frts = [];
+  const qualities = [];
+  let breaches=0, resolved=0, priorityAccum=0;
+  Object.keys(per).forEach(id=>{
+    const pt = per[id];
+    if(pt.slaBreach) breaches++;
+    if(pt.resolved) resolved++;
+    if(pt.firstReplyAt && pt.openedAt) frts.push((pt.firstReplyAt-pt.openedAt)/1000);
+    if(pt.quality?.quality>=0) qualities.push(pt.quality.quality);
+    priorityAccum += (pt.priorityScore||0);
+  });
+  const avgFRT = frts.length ? Math.round(frts.reduce((a,b)=>a+b,0)/frts.length) : 0;
+  const avgQ = qualities.length ? Math.round(qualities.reduce((a,b)=>a+b,0)/qualities.length) : 0;
+
+  const result = {
+    runId: state.runId,
+    startedAt: state.startedAt,
+    endedAt: Date.now(),
+    summary:{
+      total: state.queue.length,
+      resolved, slaBreaches:breaches, avgFirstResponse:avgFRT,
+      avgQuality: avgQ, priorityScore: priorityAccum, xp: state.xp, level: state.level,
+      badges: state.badges
+    },
+    details: {
+      actions: state.actions,
+      perTicket: state.perTicket
+    }
+  };
+  return result;
+}
+function exportResults(){
+  const data = buildResults();
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `missao_responde_rapido_${data.runId}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** ------------------------------
+ *  UI Events
+ *  ------------------------------ */
+$("#sendBtn").onclick = sendReply;
+$("#hintBtn").onclick = ()=>{
+  const t = currentTicket(); if(!t) return;
+  const tips = [
+    "Comece com validação/empatia honesta.",
+    "Dê um próximo passo claro (link, prazo ou protocolo).",
+    "Evite jargão; seja simples e objetivo.",
+    "Se for crítico, assuma ownership explícito e priorize."
+  ];
+  const extra = (t.mustHave?.slice(0,2)||[]).join(", ");
+  toast("Dica: "+tips[Math.floor(Math.random()*tips.length)] + (extra?` • Palavras-chave: ${extra}`:""));
+};
+$("#finishBtn").onclick = finish;
+$("#exportBtn").onclick = exportResults;
+$("#resetBtn").onclick = ()=>{ location.reload(); };
+
+// atalhos
+document.addEventListener("keydown",(e)=>{
+  if(e.ctrlKey && e.key==="Enter"){ sendReply(); }
+  if(!e.ctrlKey && /^[1-5]$/.test(e.key)){
+    const idx = parseInt(e.key,10)-1;
+    const el = $("#queue").querySelectorAll(".ticket")[idx];
+    if(el) el.click();
+  }
+});
+
+/** ------------------------------
+ *  Boot
+ *  ------------------------------ */
+init();
+renderThread();
+</script>
+</body>
+</html>
